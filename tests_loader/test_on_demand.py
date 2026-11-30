@@ -42,13 +42,21 @@ def built(entry):
 
 
 def register_eagerly(stub: pathlib.Path, path: pathlib.Path) -> None:
-    """Every definition built at once and registered in line order."""
+    """Every definition built at once and registered in line order, ZHA's entries under a take-over digested as register() does."""
     options = loader.Options.read(stub.with_name(loader.OPTIONS_FILE))
     loader.purge()
+    over = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
-            for entry in loader.build(loader.parse(line), str(stub), "xquirks", options):
+            definition = loader.parse(line)
+            entries = loader.build(definition, str(stub), "xquirks", options)
+            if definition.get("take_over") is True:
+                over.update(entries[0].device_match.applies_to)
+            for entry in entries:
                 DEVICE_REGISTRY.register(entry)
+    for entry in DEVICE_REGISTRY:
+        if loader.built_over(entry, over):
+            loader.zha_digest(entry)
 
 
 def register_on_demand(stub: pathlib.Path, path: pathlib.Path) -> None:
